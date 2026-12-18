@@ -1,0 +1,8 @@
+[package]
+name = "bt-battery-monitor"
+version = "0.1.0"
+edition = "2024"
+description = "A Rust app for displaying battery levels of Bluetooth devices"
+license = "MIT"
+
+[dependencies]
