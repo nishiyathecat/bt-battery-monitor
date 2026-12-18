@@ -9,13 +9,23 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     HDEVINFO, SP_DEVINFO_DATA,
 };
 use windows_sys::Win32::Devices::Properties::{
-    DEVPROPKEY, DEVPROPTYPE, DEVPROP_TYPE_BYTE, DEVPROP_TYPE_STRING,
+    DEVPROPKEY, DEVPROPTYPE, DEVPROP_TYPE_BOOLEAN, DEVPROP_TYPE_BYTE, DEVPROP_TYPE_STRING,
 };
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 
 const DEVPKEY_BLUETOOTH_BATTERY: DEVPROPKEY = DEVPROPKEY {
     fmtid: GUID::from_u128(0x104EA319_6EE2_4701_BD47_8DDBF425BBE5),
     pid: 2,
+};
+
+const DEVPKEY_BLUETOOTH_IS_CONNECTED: DEVPROPKEY = DEVPROPKEY {
+    fmtid: GUID::from_u128(0x83DA6326_97A6_4088_9453_A1923F573B29),
+    pid: 15,
+};
+
+const DEVPKEY_AEP_IS_CONNECTED: DEVPROPKEY = DEVPROPKEY {
+    fmtid: GUID::from_u128(0xA35996AB_11CF_4935_8B61_A6761081ECDF),
+    pid: 7,
 };
 
 const DEVPKEY_FRIENDLY_NAME: DEVPROPKEY = DEVPROPKEY {
@@ -91,6 +101,11 @@ pub fn query_bluetooth_batteries() -> Vec<BtDeviceBattery> {
         let Some(battery) = get_battery_byte(dev_info, &mut dev_data) else {
             continue;
         };
+
+        // Skip devices that are paired/cached in PnP but currently disconnected
+        if !is_device_connected(dev_info, &mut dev_data) {
+            continue;
+        }
 
         let name = get_string_prop(dev_info, &mut dev_data, &DEVPKEY_FRIENDLY_NAME)
             .or_else(|| get_string_prop(dev_info, &mut dev_data, &DEVPKEY_NAME))
@@ -206,6 +221,44 @@ fn get_instance_id(dev_info: HDEVINFO, dev_data: &mut SP_DEVINFO_DATA) -> Option
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+fn is_device_connected(dev_info: HDEVINFO, dev_data: &mut SP_DEVINFO_DATA) -> bool {
+    if let Some(conn) = get_bool_prop(dev_info, dev_data, &DEVPKEY_BLUETOOTH_IS_CONNECTED) {
+        return conn;
+    }
+    if let Some(conn) = get_bool_prop(dev_info, dev_data, &DEVPKEY_AEP_IS_CONNECTED) {
+        return conn;
+    }
+    true
+}
+
+fn get_bool_prop(
+    dev_info: HDEVINFO,
+    dev_data: &mut SP_DEVINFO_DATA,
+    key: &DEVPROPKEY,
+) -> Option<bool> {
+    let mut prop_type: DEVPROPTYPE = 0;
+    let mut buf = [0u8; 4];
+    let mut required = 0u32;
+
+    let ok = unsafe {
+        SetupDiGetDevicePropertyW(
+            dev_info,
+            dev_data,
+            key,
+            &mut prop_type,
+            buf.as_mut_ptr(),
+            buf.len() as u32,
+            &mut required,
+            0,
+        )
+    };
+
+    if ok != 0 && prop_type == DEVPROP_TYPE_BOOLEAN && required >= 1 {
+        return Some(buf[0] != 0);
+    }
+    None
 }
 
 fn get_battery_byte(dev_info: HDEVINFO, dev_data: &mut SP_DEVINFO_DATA) -> Option<u8> {
