@@ -17,7 +17,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetCursorPos, GetMessageW, KillTimer, PostQuitMessage, RegisterClassW,
     SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, HICON, MF_GRAYED,
     MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP, WM_COMMAND, WM_DESTROY,
-    WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+    WM_DEVICECHANGE, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
 };
 
 use bluetooth::{query_bluetooth_batteries, BtDeviceBattery};
@@ -25,7 +25,7 @@ use icon::{create_device_battery_icon, create_fallback_icon};
 
 const WM_TRAYICON: u32 = WM_APP + 1;
 const TIMER_REFRESH_ID: usize = 1;
-const REFRESH_INTERVAL_MS: u32 = 30_000;
+const REFRESH_INTERVAL_MS: u32 = 10_000;
 
 const CMD_REFRESH: usize = 1001;
 const CMD_EXIT: usize = 1002;
@@ -229,6 +229,10 @@ unsafe extern "system" fn wnd_proc(
             if wparam == TIMER_REFRESH_ID {
                 refresh_tray_icons();
             }
+            0
+        }
+        WM_DEVICECHANGE => {
+            refresh_tray_icons();
             0
         }
         WM_TRAYICON => {
